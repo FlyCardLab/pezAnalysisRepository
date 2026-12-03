@@ -2868,7 +2868,7 @@ end
             case 1
                 frmVecRef = (0:frmsAftr-1);
             case 3
-                frmVecRef = -(frmsAfter-1):0;
+                frmVecRef = -(frmsAftr-1):0;
             otherwise
                 frmVecRef = -frmsB4:frmsAftr-1;
         end
