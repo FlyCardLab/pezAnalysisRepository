@@ -1110,10 +1110,27 @@ disp('camStartupFun passed')
         end
     end
 
+    function deletePezSerial
+        % Deletes only this program's serial objects: sPez and any other
+        % serial object on the controller port. Other serial devices stay.
+        try
+            if ~isempty(sPez) && isvalid(sPez)
+                delete(sPez)
+            end
+        catch
+        end
+        try
+            portObjs = instrfind('Port',comRef);
+            if ~isempty(portObjs)
+                delete(portObjs)
+            end
+        catch
+        end
+    end
     function controllerResetCall(~,~)
         % Setup the serial
         pezTrace('controllerReset: open serial')
-        delete(instrfindall)
+        deletePezSerial
         sPez = serial(comRef);
         set(sPez,'baudrate',250000,'inputbuffersize',100*(128+3),...
             'BytesAvailableFcnCount',100*(128+3),'bytesavailablefcn',...
@@ -4033,16 +4050,24 @@ end
         %stop visual stimulus listener
         judp('send',portNum,hostIP,int8(86))
         
-        %stop and delete all timer objects
-        hTimers = timerfindall;
-        for iT = 1:size(hTimers,2)
-            if strcmp(hTimers(iT).Running,'on')
-                stop(hTimers(iT))
-                java.lang.Thread.sleep(500);
+        %stop and delete this program's timer objects
+        hOwnTimers = {tPlay,tDet,tExpt,tFun,tMsg,tPos};
+        for iT = 1:numel(hOwnTimers)
+            try
+                if isvalid(hOwnTimers{iT}) && strcmp(hOwnTimers{iT}.Running,'on')
+                    stop(hOwnTimers{iT})
+                    java.lang.Thread.sleep(500);
+                end
+            catch
             end
         end
-        delete(hTimers)
-        delete(instrfindall);
+        for iT = 1:numel(hOwnTimers)
+            try
+                if isvalid(hOwnTimers{iT}), delete(hOwnTimers{iT}), end
+            catch
+            end
+        end
+        deletePezSerial
         
         %delete the figure
         delete(hFigA)
