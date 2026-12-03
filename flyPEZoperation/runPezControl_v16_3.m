@@ -1559,8 +1559,8 @@ disp('camStartupFun passed')
         tAcc = tAcc+[1,tFrm,tFly-tFrm,toc(tTick)-tFly];
         if itemStates.isRun.liverecord
             im2write = screencapture;
-            mov2write = cat(1,mov2write,{im2write});
-            time2write = cat(1,time2write,now);
+            mov2write{end+1,1} = im2write;
+            time2write(end+1,1) = now;
         end
         catch MEtick
             errText = strrep(getReport(MEtick,'extended','hyperlinks','off'),char(10),' | ');
@@ -2217,11 +2217,14 @@ disp('camStartupFun passed')
                     triggerCallback([],[])
                 end
             end
-            set(hDetectReadout.textbox,'String',hDetectReadout.options{3})
+            readoutStr = hDetectReadout.options{3};
         elseif detectTabs(1) == 0
-            set(hDetectReadout.textbox,'String',hDetectReadout.options{1})
+            readoutStr = hDetectReadout.options{1};
         else
-            set(hDetectReadout.textbox,'String',hDetectReadout.options{2})
+            readoutStr = hDetectReadout.options{2};
+        end
+        if ~strcmp(get(hDetectReadout.textbox,'String'),readoutStr) % skip redundant redraw
+            set(hDetectReadout.textbox,'String',readoutStr)
         end
         
         
@@ -3084,6 +3087,7 @@ end
         % Downloading the movie(s)
         runEventLog('Download begins')
         dwnloadOps = get(hExptEntry.downloadops,'Value');
+        rmbackOn = get(hPezRandom.rmback,'Value') == 1; % read once, not per frame
         frmVecRefDown = frmVecRef;
         if dwnloadOps == 1 || dwnloadOps == 3
             titleStr = ['Downloading: ' vidName];
@@ -3112,7 +3116,7 @@ end
                     messageFun(['PDC_GetMemImageData Error : ' num2str(nErrorCode)]);
                     break
                 end
-                if get(hPezRandom.rmback,'Value') == 1
+                if rmbackOn
                     frmWrite = nData'-backgrFrm;
                 else
                     frmWrite = nData';
@@ -3179,7 +3183,7 @@ end
                     messageFun(['PDC_GetMemImageData Error : ' num2str(nErrorCode)]);
                     break
                 end
-                if get(hPezRandom.rmback,'Value') == 1
+                if rmbackOn
                     frmWrite = nData'-backgrFrm;
                 else
                     frmWrite = nData';
