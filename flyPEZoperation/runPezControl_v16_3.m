@@ -1,16 +1,18 @@
 function runPezControl_v16_3
-%UNTITLED Summary of this function goes here
-
-%   Detailed explanation goes here
+%RUNPEZCONTROL_V16_3 Control GUI for one flyPez3000 rig.
+%   Reads the settings for this computer, builds the control GUI, and runs
+%   the camera, controller, fly detection, and stimulus callbacks. All
+%   callbacks are nested functions and share the variables defined here.
 
 close all force
 
 %%%%% computer and directory variables and information
-[~,localUserName] = dos('echo %USERNAME%');
-localUserName = localUserName(1:end-1);
+localUserName = getenv('USERNAME');
 repositoryName = 'pezAnalysisRepository';
 repositoryDir = fullfile('C:','Users',localUserName,'Documents',repositoryName);
-fileDir = fscanf(fopen(fullfile(repositoryDir,'flyPEZanalysis','pezFilePath.txt')),'%s');
+pathFid = fopen(fullfile(repositoryDir,'flyPEZanalysis','pezFilePath.txt'));
+fileDir = fscanf(pathFid,'%s');
+fclose(pathFid);
 data_dir = fullfile(fileDir,'Data_pez3000');
 variablesDir = fullfile(fileDir,'pez3000_variables');
 snapDir = fullfile(data_dir,'Captured_Images');
@@ -19,7 +21,7 @@ cd(fullfile(repositoryDir,'flyPEZoperation'))
 
 % computer-specific information
 [~, comp_name] = system('hostname');
-comp_name = comp_name(1:end-1); %Remove trailing character.
+comp_name = strtrim(comp_name);
 compDataPath = fullfile(variablesDir,'computer_info.xlsx');
 compData = dataset('XLSFile',compDataPath);
 compRef = find(strcmpi(compData.control_computer_name,comp_name));
@@ -70,7 +72,6 @@ set(groot,'defaultuibuttongroupunits','normalized')
 
 FigPos = round([(scrnPos(3:4)-scrnPos(1:2)).*((1-screen2cvr)/2)+scrnPos(1:2),...
     (scrnPos(3:4)-scrnPos(1:2)).*screen2cvr]);
-% FigPos(2) = FigPos(2)-scrnPos(4);
 hFigA = figure('NumberTitle','off','Name','flyPez3000 CONTROL MODULE - WRW',...
     'menubar','none','Visible','off',...
     'units','pix','Color',[0.05 0 0.25],'pos',FigPos,'colormap',gray(256));
@@ -112,10 +113,8 @@ hMsgPnl = uipanel('Parent',hPanelsMain,'Position',[.66 .01 .33 .22],...
     'FontSize',10,'backgroundcolor',backC,'Title','Message Board');
 set(hMsgPnl,'fontunits','normalized')
 msgString = {' '};
-hTxtMsgA = uicontrol(hMsgPnl,'style','text','string',msgString,...
-    'fontsize',10,'backgroundcolor',backC,'units','normalized',...
-    'position',[.01 .75 .98 .2],'foregroundcolor',[0.6 0 0]);
-set(hTxtMsgA,'fontunits','normalized')
+hTxtMsgA = pezGuiControl(hMsgPnl,'text',msgString,[.01 .75 .98 .2],10,backC,...
+    'foregroundcolor',[0.6 0 0]);
 
 %%%%Experiment Panel
 %experiment 'edit' controls
@@ -131,34 +130,26 @@ posOpsLabel = [.01 .65 .13 .2
     .76 .8 .2 .22
     .32 .73 .11 .2
     .53 .8 .15 .2];
-posOpsLabel(:,4) = posOpsLabel(:,4)*(1-0.55);
-posOpsLabel(:,2) = posOpsLabel(:,2)*(1-0.55)+0.55;
-posOpsLabel(:,1) = posOpsLabel(:,1)*1.34;
-posOpsLabel(:,3) = posOpsLabel(:,3)*1.34;
+% Squeeze [x y w h] rows into the upper 45% of the Experiment panel and
+% stretch x and w by 1.34.
+exptPanelPos = @(p) [p(:,1)*1.34, p(:,2)*(1-0.55)+0.55, p(:,3)*1.34, p(:,4)*(1-0.55)];
+posOpsLabel = exptPanelPos(posOpsLabel);
 posOpsEdit = [.15 .65 .15 .23
     .15 .35 .15 .23
     .15 .05 .15 .23
     .76 .05 .23 .77
     .45 .74 .05 .23
     .53 .55 .18 .23];
-posOpsEdit(:,4) = posOpsEdit(:,4)*(1-0.55);
-posOpsEdit(:,2) = posOpsEdit(:,2)*(1-0.55)+0.55;
-posOpsEdit(:,1) = posOpsEdit(:,1)*1.34;
-posOpsEdit(:,3) = posOpsEdit(:,3)*1.34;
+posOpsEdit = exptPanelPos(posOpsEdit);
 
 for iterG = 1:hCt
     if strcmp(hNames{iterG},'managernotes')
         posOpsLabel(iterG,:) = [.76 .43 .22 .1];
     end
-    uicontrol(hCtrlPnl(3),'Style','text',...
-        'string',editStrCell{iterG},'Units','normalized',...
-        'HorizontalAlignment','left','position',posOpsLabel(iterG,:),...
-        'fontsize',8,'fontunits','normalized','BackgroundColor',backC);
-    hExptEntry.(hNames{iterG}) = uicontrol(hCtrlPnl(3),'Style',...
-        'edit','Units','normalized','HorizontalAlignment','left',...
-        'fontsize',8,'string',[],...
-        'position',posOpsEdit(iterG,:),'backgroundcolor',editC);
-    set(hExptEntry.(hNames{iterG}),'fontunits','normalized')
+    pezGuiControl(hCtrlPnl(3),'text',editStrCell{iterG},posOpsLabel(iterG,:),...
+        8,backC,'HorizontalAlignment','left');
+    hExptEntry.(hNames{iterG}) = pezGuiControl(hCtrlPnl(3),'edit',[],...
+        posOpsEdit(iterG,:),8,editC,'HorizontalAlignment','left');
 end
 set(hExptEntry.managernotes,'max',2,'position',[.76 .05 .22 .4])
 downloadStrCell = {'Save Cut Rate','Save Full Rate','Restricted full rate','None'};
@@ -179,10 +170,7 @@ posOp = [.32 .46 .18 .25
     .48 .05 .08 .3
     .56 .05 .08 .3
     .64 .05 .08 .3];
-posOp(:,4) = posOp(:,4)*(1-0.55);
-posOp(:,2) = posOp(:,2)*(1-0.55)+0.55;
-posOp(:,1) = posOp(:,1)*1.34;
-posOp(:,3) = posOp(:,3)*1.34;
+posOp = exptPanelPos(posOp);
 
 styleOp = {'checkbox','checkbox','pushbutton','pushbutton',...
     'pushbutton','pushbutton','pushbutton'};
@@ -191,11 +179,8 @@ hName = {'autorun','autodiscard','run','extend','pause','stop','resume'};
 ctrlCt = numel(hName);
 hExptCtrl = struct;
 for iterG = 1:ctrlCt
-    hExptCtrl.(hName{iterG}) = uicontrol(hCtrlPnl(3),'Style',styleOp{iterG},...
-        'Units','normalized','HorizontalAlignment','center','fontsize',8,...
-        'string',strOp{iterG},'position',...
-        posOp(iterG,:),'backgroundcolor',backC);
-    set(hExptCtrl.(hName{iterG}),'fontunits','normalized')
+    hExptCtrl.(hName{iterG}) = pezGuiControl(hCtrlPnl(3),styleOp{iterG},...
+        strOp{iterG},posOp(iterG,:),8,backC,'HorizontalAlignment','center');
 end
 set(hExptCtrl.pause,'enable','off')
 set(hExptCtrl.stop,'enable','off')
@@ -223,32 +208,22 @@ set(hCamSubPnl,'fontunits','normalized')
 hd1posA = get(hCamSubPnl(1),'position');
 hd1posB = [hd1posA(1)+0.2,hd1posA(2),hd1posA(3)-0.2,hd1posA(4)];
 set(hCamSubPnl(1),'position',hd1posB)
-masterCamera = uicontrol(hCtrlPnl(2),'style','togglebutton','units','normalized',...
-    'string','Off','Position',[hd1posA(1),hd1posA(2)+0.02,0.18,hd1posA(4)*0.75],...
-    'fontsize',12,'backgroundcolor',backC);
-set(masterCamera,'fontunits','normalized')
+masterCamera = pezGuiControl(hCtrlPnl(2),'togglebutton','Off',...
+    [hd1posA(1),hd1posA(2)+0.02,0.18,hd1posA(4)*0.75],12,backC);
 %%camera controls
+% Position of button i of n in a row of toggle buttons that fills its button group.
+togglePos = @(i,n) guiPosFun([(1/n)/2+((1/n)*(i-1)) 0.5],[1/n 1]*0.9);
 hCamStates = struct;
 hCamStates.parent = uibuttongroup('parent',hCtrlPnl(2),'position',...
     [0.025 Yops(54) 0.95 H*9],'backgroundcolor',backC,...
     'Title','Camera Mode Control','fontsize',10);
 set(hCamStates.parent,'fontunits','normalized')
-btnH = 1;
-btnW = 1/3;
-btnXinit = btnW/2;
-btnXstep = btnW;
-btnY = 0.5;
 btnNames = {'Live','Stop','Record'};
 for iterStates = 1:3
-    hCamStates.children(iterStates) = uicontrol(hCamStates.parent,...
-        'style','togglebutton','units','normalized',...
-        'string',btnNames{iterStates},'Position',...
-        guiPosFun([btnXinit+(btnXstep*(iterStates-1)) btnY],[btnW btnH]*0.9),...
-        'fontsize',8,'HandleVisibility','off',...
-        'backgroundcolor',backC);
-    set(hCamStates.children(iterStates),'fontunits','normalized')
+    hCamStates.children(iterStates) = pezGuiControl(hCamStates.parent,...
+        'togglebutton',btnNames{iterStates},togglePos(iterStates,3),8,backC,...
+        'HandleVisibility','off');
 end
-
 
 % Camera Popup menus
 camStrCell = {'Width','Height','Rec Rate','Shutter Speed','Bit Shift',...
@@ -277,22 +252,17 @@ posOpsPops = [.05 .65 .27 .15
     .45 .07 .5 .1
     .28 .37 .3 .14];
 for iterS = 1:camStrCt
-    uicontrol(hCamSubPnl(hCamParents(iterS)),'Style','text',...
-        'string',[' ' camStrCell{iterS} ':'],'Units','normalized',...
-        'HorizontalAlignment','left','position',posOpsLabels(iterS,:),...
-        'fontsize',8,'fontunits','normalized','BackgroundColor',backC);
-    hCamPop.(hCamFields{iterS}) = uicontrol(hCamSubPnl(hCamParents(iterS)),'Style',...
-        'popupmenu','Units','normalized','HorizontalAlignment','left',...
-        'fontsize',8,'string','...',...
-        'position',posOpsPops(iterS,:),'backgroundcolor',editC);
-    set(hCamPop.(hCamFields{iterS}),'fontunits','normalized')
+    pezGuiControl(hCamSubPnl(hCamParents(iterS)),'text',...
+        [' ' camStrCell{iterS} ':'],posOpsLabels(iterS,:),8,backC,...
+        'HorizontalAlignment','left');
+    hCamPop.(hCamFields{iterS}) = pezGuiControl(hCamSubPnl(hCamParents(iterS)),...
+        'popupmenu','...',posOpsPops(iterS,:),8,editC,'HorizontalAlignment','left');
 end
 set(hCamPop.bitshift,'String',{'0','1','2','3','4'},'Value',3)
 set(hCamPop.trigmode,'String',{'START','CENTER','END','MANUAL'},'Value',1)
 % save modes
 listCompress = {'MPEG-4 (high-quality, compressed)','Grayscale AVI (uncompressed)'};
 set(hCamPop.compressmethod,'string',listCompress)
-    
 
 %%Camera panel buttons
 btnStrCell = {'Revert Old','Apply New','Calibrate',...
@@ -311,37 +281,25 @@ posOps = [.05 .25 .4 .25
     .35 .26 .3 .13
     .65 .26 .3 .13];
 for iterB = 1:btnStrCt
-    hCamBtns.(hNames{iterB}) = uicontrol(hCamSubPnl(hParents(iterB)),...
-        'style','pushbutton','units','normalized',...
-        'string',btnStrCell{iterB},'Position',posOps(iterB,:),...
-        'fontsize',8,'backgroundcolor',backC);
-    set(hCamBtns.(hNames{iterB}),'fontunits','normalized')
+    hCamBtns.(hNames{iterB}) = pezGuiControl(hCamSubPnl(hParents(iterB)),...
+        'pushbutton',btnStrCell{iterB},posOps(iterB,:),8,backC);
 end
 set(hCamBtns.trig,'enable','off')
 set(hCamBtns.review,'enable','off')
 set(hCamBtns.download,'enable','off')
-        
+
 %%playback controls
 iconshade = 0.3;
 hCamPlayback = struct;
 hCamPlayback.parent = uibuttongroup('parent',hCamSubPnl(3),'position',...
     guiPosFun([.5 .17],[.95 .12]),'backgroundcolor',backC);
-btnH = 1;
-btnW = 1/7;
-btnXinit = btnW/2;
-btnXstep = btnW;
-btnY = 0.5;
 hCamPlayback.children = zeros(7,1);
 btnIcons = {'frev','rev','slowrev','stop','slowfwd','fwd','ffwd'};
 for iterBtn = 1:7
-    hCamPlayback.children(iterBtn) = uicontrol(hCamPlayback.parent,'style',...
-        'togglebutton','units','normalized','string',[],'Position',...
-        guiPosFun([btnXinit+(btnXstep*(iterBtn-1)) btnY],[btnW btnH]*0.9),...
-        'fontsize',15,'backgroundcolor',backC,...
+    hCamPlayback.children(iterBtn) = pezGuiControl(hCamPlayback.parent,...
+        'togglebutton',[],togglePos(iterBtn,7),15,backC,...
         'enable','inactive','HandleVisibility','off');
-    set(hCamPlayback.children(iterBtn),'fontunits','normalized')
     makePezIcon(hCamPlayback.children(iterBtn),0.7,btnIcons{iterBtn},iconshade,backC)
-    
 end
 speedOps = [3,30,120];
 speedOps = [fliplr(speedOps).*(-1) 0 speedOps];
@@ -370,24 +328,15 @@ posOpsEdit = [.4 .7 .25 .08
     .7 .57 .25 .08
     .05 .825 .4 .08
     .55 .825 .4 .08];
+posOpsEdit(:,4) = posOpsEdit(:,4)*1.1;
 for iterG = 1:trigStrCt
-    hctrl = uicontrol(hCamSubPnl(hParents(iterG)),'Style','text',...
-        'fontsize',8,'string',trigStrCell{iterG},'Units','normalized',...
-        'HorizontalAlignment','left','position',posOpsLabel(iterG,:),...
-        'BackgroundColor',backC);
-    set(hctrl,'fontunits','normalized')
-    posOpsEdit(iterG,4) = posOpsEdit(iterG,4)*1.1;
-    hCamEdit.(hNames{iterG}) = uicontrol(hCamSubPnl(hParents(iterG)),'Style',...
-        'edit','Units','normalized','HorizontalAlignment','left',...
-        'fontsize',8,'string',[],...
-        'position',posOpsEdit(iterG,:),'backgroundcolor',editC);
-    set(hCamEdit.(hNames{iterG}),'fontunits','normalized')
+    pezGuiControl(hCamSubPnl(hParents(iterG)),'text',trigStrCell{iterG},...
+        posOpsLabel(iterG,:),8,backC,'HorizontalAlignment','left');
+    hCamEdit.(hNames{iterG}) = pezGuiControl(hCamSubPnl(hParents(iterG)),...
+        'edit',[],posOpsEdit(iterG,:),8,editC,'HorizontalAlignment','left');
 end
 set(hCamEdit.frminmem,'enable','inactive','backgroundcolor',backC)
 set(hCamEdit.durinmem,'enable','inactive','backgroundcolor',backC)
-
-
-
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%% flyPez Panel %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 setTemp = 23;
@@ -413,12 +362,8 @@ headStrCt = numel(headStrCell);
 headYops = [6 19 59];
 for iterH = 1:headStrCt
     labelPos = [W,Yops(headYops(iterH)) W*60 H*3];
-    hHead = uicontrol(hCtrlPnl(1),'Style','text',...
-        'string',['  ' headStrCell{iterH}],'Units','normalized',...
-        'HorizontalAlignment','left','position',labelPos,...
-        'fontsize',11,'BackgroundColor',bhC,...
-        'foregroundcolor',logoC);
-    set(hHead,'fontunits','normalized')
+    pezGuiControl(hCtrlPnl(1),'text',['  ' headStrCell{iterH}],labelPos,11,bhC,...
+        'HorizontalAlignment','left','foregroundcolor',logoC);
 end
 
 % Gate plots
@@ -465,58 +410,49 @@ for iterG = 1:pezStrCt
     set(hSubPnl(iterG),'FontUnits','Normalized')
 end
 set(hSubPnl(9),'Visible','off')
+% Controls assigned to subpanel 9 (ROI & Focus) live in the Camera panel.
+hParentPnl = hSubPnl;
+hParentPnl(9) = hCamSubPnl(4);
 
 % Photoactivation panel
 photoStimOptions = dir(fullfile(variablesDir,'photoactivation_stimuli','*.mat'));
 [~,photoStimOptions] = cellfun(@(x) fileparts(x),{photoStimOptions(:).name},'uniformoutput',false);
 photoStimOptions = [{'None'},photoStimOptions,'Alternating'];
-actStimTextA = struct('pos',{[.02 .8 .25 .13]},'str',{'Protocol A'},'style',{'text'});
-actStimTextB = struct('pos',{[.02 .65 .25 .13]},'str',{'Protocol B'},'style',{'text'});
-actStimTextC = struct('pos',{[.02 .5 .25 .13]},'str',{'Protocol C'},'style',{'text'});
-actStimPopA  = struct('pos',{[.22 .8 .2 .15]},'str',{photoStimOptions},'style',{'popupmenu'});
-actStimPopB  = struct('pos',{[.22 .65 .2 .15]},'str',{photoStimOptions},'style',{'popupmenu'});
-actStimPopC  = struct('pos',{[.22 .5 .2 .15]},'str',{photoStimOptions},'style',{'popupmenu'});
-actDurationA = struct('pos',{[.81 .8 .18 .13]},'str',{'0 ms'},'style',{'text'});
-actDurationB = struct('pos',{[.81 .65 .18 .13]},'str',{'0 ms'},'style',{'text'});
-actDurationC = struct('pos',{[.81 .5 .18 .13]},'str',{'0 ms'},'style',{'text'});
-actLoadingA  = struct('pos',{[.45 .85 .15 .1]},'str',{'Load'},'style',{'pushbutton'});
-actLoadingB  = struct('pos',{[.45 .7 .15 .1]},'str',{'Load'},'style',{'pushbutton'});
-actLoadingC  = struct('pos',{[.45 .55 .15 .1]},'str',{'Load'},'style',{'pushbutton'});
-actExecuteA  = struct('pos',{[.6 .85 .2 .1]},'str',{'Execute'},'style',{'pushbutton'});
-actExecuteB  = struct('pos',{[.6 .7 .2 .1]},'str',{'Execute'},'style',{'pushbutton'});
-actExecuteC  = struct('pos',{[.6 .55 .2 .1]},'str',{'Execute'},'style',{'pushbutton'});
-actCouple    = struct('pos',{[.05 .15 .8 .1]},'str',{'Execute when camera triggers'},'style',{'checkbox'});
-actDiscard   = struct('pos',{[.05 .05 .8 .1]},'str',{'Discard photodiode failures'},'style',{'checkbox'});
-actCamDelayT = struct('pos',{[.05 .35 .8 .1]},'str',{'Camera delay (ms)'},'style',{'text'});
-actCamDelayE = struct('pos',{[.15 .27 .2 .1]},'str',{'0'},'style',{'edit'});
-actManualT   = struct('pos',{[.55 .35 .4 .1]},'str',{'Manual intensity (%)'},'style','text');
-actManualE   = struct('pos',{[.65 .27 .2 .1]},'str',{'0'},'style',{'edit'});
+% Each field describes one control: position, string, and style.
+actItem = @(pos,str,style) struct('pos',{pos},'str',{str},'style',{style});
 hActivationOpts = struct;
-vname = @(x) inputname(1);
-hActivationOpts.(vname(actStimTextA)) = actStimTextA; hActivationOpts.(vname(actStimTextB)) = actStimTextB; hActivationOpts.(vname(actStimTextC)) = actStimTextC;
-hActivationOpts.(vname(actStimPopA)) = actStimPopA;   hActivationOpts.(vname(actStimPopB)) = actStimPopB;   hActivationOpts.(vname(actStimPopC)) = actStimPopC;
-hActivationOpts.(vname(actDurationA)) = actDurationA; hActivationOpts.(vname(actDurationB)) = actDurationB; hActivationOpts.(vname(actDurationC)) = actDurationC;
-hActivationOpts.(vname(actLoadingA)) = actLoadingA;   hActivationOpts.(vname(actLoadingB)) = actLoadingB;   hActivationOpts.(vname(actLoadingC)) = actLoadingC;
-hActivationOpts.(vname(actExecuteA)) = actExecuteA;   hActivationOpts.(vname(actExecuteB)) = actExecuteB;   hActivationOpts.(vname(actExecuteC)) = actExecuteC;
-hActivationOpts.(vname(actCouple)) = actCouple;       hActivationOpts.(vname(actDiscard)) = actDiscard;
-hActivationOpts.(vname(actCamDelayT)) = actCamDelayT; hActivationOpts.(vname(actCamDelayE)) = actCamDelayE;
-hActivationOpts.(vname(actManualT)) = actManualT;     hActivationOpts.(vname(actManualE)) = actManualE;
+hActivationOpts.actStimTextA = actItem([.02 .8 .25 .13],'Protocol A','text');
+hActivationOpts.actStimTextB = actItem([.02 .65 .25 .13],'Protocol B','text');
+hActivationOpts.actStimTextC = actItem([.02 .5 .25 .13],'Protocol C','text');
+hActivationOpts.actStimPopA = actItem([.22 .8 .2 .15],photoStimOptions,'popupmenu');
+hActivationOpts.actStimPopB = actItem([.22 .65 .2 .15],photoStimOptions,'popupmenu');
+hActivationOpts.actStimPopC = actItem([.22 .5 .2 .15],photoStimOptions,'popupmenu');
+hActivationOpts.actDurationA = actItem([.81 .8 .18 .13],'0 ms','text');
+hActivationOpts.actDurationB = actItem([.81 .65 .18 .13],'0 ms','text');
+hActivationOpts.actDurationC = actItem([.81 .5 .18 .13],'0 ms','text');
+hActivationOpts.actLoadingA = actItem([.45 .85 .15 .1],'Load','pushbutton');
+hActivationOpts.actLoadingB = actItem([.45 .7 .15 .1],'Load','pushbutton');
+hActivationOpts.actLoadingC = actItem([.45 .55 .15 .1],'Load','pushbutton');
+hActivationOpts.actExecuteA = actItem([.6 .85 .2 .1],'Execute','pushbutton');
+hActivationOpts.actExecuteB = actItem([.6 .7 .2 .1],'Execute','pushbutton');
+hActivationOpts.actExecuteC = actItem([.6 .55 .2 .1],'Execute','pushbutton');
+hActivationOpts.actCouple = actItem([.05 .15 .8 .1],'Execute when camera triggers','checkbox');
+hActivationOpts.actDiscard = actItem([.05 .05 .8 .1],'Discard photodiode failures','checkbox');
+hActivationOpts.actCamDelayT = actItem([.05 .35 .8 .1],'Camera delay (ms)','text');
+hActivationOpts.actCamDelayE = actItem([.15 .27 .2 .1],'0','edit');
+hActivationOpts.actManualT = actItem([.55 .35 .4 .1],'Manual intensity (%)','text');
+hActivationOpts.actManualE = actItem([.65 .27 .2 .1],'0','edit');
 hName = fieldnames(hActivationOpts);
 ctrlCt = numel(hName);
 
 hActivation = struct;
 for iterG = 1:ctrlCt
-    hActivation.(hName{iterG}) = uicontrol(hSubPnl(5),'Style',hActivationOpts.(hName{iterG}).style,...
-        'Units','normalized','HorizontalAlignment','left','fontsize',8,...
-        'string',hActivationOpts.(hName{iterG}).str,'position',...
-        hActivationOpts.(hName{iterG}).pos,'backgroundcolor',backC);
-    if strcmp(hActivationOpts.(hName{iterG}).style,'popupmenu')
+    actOpt = hActivationOpts.(hName{iterG});
+    hActivation.(hName{iterG}) = pezGuiControl(hSubPnl(5),actOpt.style,actOpt.str,...
+        actOpt.pos,8,backC,'HorizontalAlignment','left');
+    if any(strcmp(actOpt.style,{'popupmenu','edit'}))
         set(hActivation.(hName{iterG}),'backgroundcolor',editC,'horizontalalignment','center')
     end
-    if strcmp(hActivationOpts.(hName{iterG}).style,'edit')
-        set(hActivation.(hName{iterG}),'backgroundcolor',editC,'horizontalalignment','center')
-    end
-    set(hActivation.(hName{iterG}),'fontunits','normalized')
 end
 activationInfo = struct;
 methodName = 'na';
@@ -554,15 +490,8 @@ hName = {'target','temp','humid','cooler','IRlights','shadow','gap',...
 ctrlCt = numel(hP);
 hPezReport = struct;
 for iterG = 1:ctrlCt
-    parentVal = hSubPnl(hP(iterG));
-    if hP(iterG) == 9
-        parentVal = hCamSubPnl(4);
-    end
-    hPezReport.(hName{iterG}) = uicontrol(parentVal,'Style','text',...
-        'Units','normalized','HorizontalAlignment','left',...
-        'fontsize',8,'string',strOp{iterG},...
-        'position',posOp{iterG},'backgroundcolor',backC);
-    set(hPezReport.(hName{iterG}),'fontunits','normalized')
+    hPezReport.(hName{iterG}) = pezGuiControl(hParentPnl(hP(iterG)),'text',...
+        strOp{iterG},posOp{iterG},8,backC,'HorizontalAlignment','left');
 end
 set(hPezReport.visdelay,'horizontalalignment','right')
 set(hPezReport.stimdur,'horizontalalignment','right')
@@ -609,21 +538,15 @@ hName = {'target','shadow','gap','roi','showback','flydetect','runauto','annotat
     'autothresh','discard','aziRel2fly','rmback','secondstim','ele2','aziOff2','aziRel2fly2'};
 hPezRandom = struct;
 for iterG = 1:ctrlCt
-    parentVal = hSubPnl(hP(iterG));
-    if hP(iterG) == 9 
-        parentVal = hCamSubPnl(4);
-    end
+    parentVal = hParentPnl(hP(iterG));
     if hP(iterG) == 1
-        parentVal = hCamSubPnl(1);
+        parentVal = hCamSubPnl(1);% Frame panel of the Camera panel
     end
-    hPezRandom.(hName{iterG}) = uicontrol(parentVal,'Style',styleOp{iterG},...
-        'Units','normalized','HorizontalAlignment','center','fontsize',8,...
-        'string',strOp{iterG},'position',...
-        posOp{iterG},'backgroundcolor',backC);
+    hPezRandom.(hName{iterG}) = pezGuiControl(parentVal,styleOp{iterG},...
+        strOp{iterG},posOp{iterG},8,backC,'HorizontalAlignment','center');
     if strcmp(styleOp{iterG},'edit')
         set(hPezRandom.(hName{iterG}),'backgroundcolor',editC)
     end
-    set(hPezRandom.(hName{iterG}),'fontunits','normalized')
 end
 set(hPezRandom.stimdur,'enable','inactive','backgroundcolor',backC)
 set(hPezRandom.runauto,'enable','inactive')
@@ -636,18 +559,13 @@ posOp = {[.1 .2 .65 .56],[.6 .6 .35 .3],...
 hP = [4 8 8];
 pezSlideCt = numel(posOp);
 pezSlideVals = [defaultLightIntensity,0,0];
+pezSlideMax = [75 100 100];
 hNames = {'IRlights','open','block'};
 hPezSlid = struct;
 for iterSD = 1:pezSlideCt
-    if iterSD==1
-          hPezSlid.(hNames{iterSD}) = uicontrol('Parent',hSubPnl(hP(iterSD)),'Style','slider',...
-        'Units','normalized','Min',0,'Max',75,'Value',pezSlideVals(iterSD),...
-        'Position',posOp{iterSD},'Backgroundcolor',backC);
-    else
     hPezSlid.(hNames{iterSD}) = uicontrol('Parent',hSubPnl(hP(iterSD)),'Style','slider',...
-        'Units','normalized','Min',0,'Max',100,'Value',pezSlideVals(iterSD),...
+        'Units','normalized','Min',0,'Max',pezSlideMax(iterSD),'Value',pezSlideVals(iterSD),...
         'Position',posOp{iterSD},'Backgroundcolor',backC);
-    end
 end
 
 % pezButtons
@@ -666,14 +584,8 @@ hNames = {'calib','sweep','findgates','autoroi','manualroiu',...
     'manualroiinc','manualroidec'};
 hPezButn = struct;
 for iterG = 1:ctrlCt
-    parentVal = hSubPnl(hP(iterG));
-    if hP(iterG) == 9
-        parentVal = hCamSubPnl(4);
-    end
-    hPezButn.(hNames{iterG}) = uicontrol(parentVal,'Style','pushbutton',...
-        'fontsize',8,'string',strOp{iterG},'units','normalized',...
-        'position',posOp{iterG},'backgroundcolor',backC);
-    set(hPezButn.(hNames{iterG}),'fontunits','normalized')
+    hPezButn.(hNames{iterG}) = pezGuiControl(hParentPnl(hP(iterG)),'pushbutton',...
+        strOp{iterG},posOp{iterG},8,backC);
 end
 set(hPezButn.finefoc,'Style','togglebutton')
 
@@ -683,19 +595,11 @@ hGateMode.parent = uibuttongroup('parent',hSubPnl(7),'position',...
     [.425 .55 .5 .4],'backgroundcolor',backC);
 btnNames = {'Manual Block','Auto Block'};
 btnCt = numel(btnNames);
-btnH = 1;
-btnW = 1/btnCt;
-btnXinit = btnW/2;
-btnXstep = btnW;
-btnY = 0.5;
 hGateMode.child = zeros(btnCt,1);
 for iterStates = 1:btnCt
-    hGateMode.child(iterStates) = uicontrol(hGateMode.parent,'style','togglebutton',...
-        'units','normalized','string',btnNames{iterStates},'Position',...
-        guiPosFun([btnXinit+(btnXstep*(iterStates-1)) btnY],[btnW btnH]*0.9),...
-        'fontsize',8,'HandleVisibility','off',...
-        'backgroundcolor',backC);
-    set(hGateMode.child(iterStates),'fontunits','normalized')
+    hGateMode.child(iterStates) = pezGuiControl(hGateMode.parent,'togglebutton',...
+        btnNames{iterStates},togglePos(iterStates,btnCt),8,backC,...
+        'HandleVisibility','off');
 end
 
 % pez communication on or off
@@ -714,17 +618,13 @@ btnXstep = btnH;
 btnY = 0.5;
 hPezMode.child = zeros(btnCt,1);
 for iterStates = 1:btnCt
-    hPezMode.child(iterStates) = uicontrol(hPezMode.parent,'style','togglebutton',...
-        'units','normalized','string',btnNames{iterStates},'Position',...
+    hPezMode.child(iterStates) = pezGuiControl(hPezMode.parent,'togglebutton',...
+        btnNames{iterStates},...
         guiPosFun([btnY btnXinit+(btnXstep*(iterStates-1))],[btnW btnH]*0.8),...
-        'fontsize',8,'HandleVisibility','off',...
-        'backgroundcolor',backC);
-    set(hPezMode.child(iterStates),'fontunits','normalized')
+        8,backC,'HandleVisibility','off');
 end
-hPezButn.controlreset = uicontrol(hPezMode.parent,'Style','pushbutton',...
-    'fontsize',8,'string','Hard Reset','units','normalized',...
-    'position',[0.1 0.05 0.8 0.3],'backgroundcolor',backC);
-set(hPezButn.controlreset,'fontunits','normalized')
+hPezButn.controlreset = pezGuiControl(hPezMode.parent,'pushbutton','Hard Reset',...
+    [0.1 0.05 0.8 0.3],8,backC);
 
 % Manually Selecting Gate Mode
 hGateState = struct;
@@ -732,19 +632,11 @@ hGateState.parent = uibuttongroup('parent',hSubPnl(7),'position',...
     [.01 .01 .98 .45],'backgroundcolor',backC);
 btnNames = {'Open','Block','Close','Clean'};
 btnCt = numel(btnNames);
-btnH = 1;
-btnW = 1/btnCt;
-btnXinit = btnW/2;
-btnXstep = btnW;
-btnY = 0.5;
 hGateState.child = zeros(btnCt,1);
 for iterStates = 1:btnCt
-    hGateState.child(iterStates) = uicontrol(hGateState.parent,'style','togglebutton',...
-        'units','normalized','string',btnNames{iterStates},'Position',...
-        guiPosFun([btnXinit+(btnXstep*(iterStates-1)) btnY],[btnW btnH]*0.9),...
-        'fontsize',8,'HandleVisibility','off',...
-        'backgroundcolor',backC);
-    set(hGateState.child(iterStates),'fontunits','normalized')
+    hGateState.child(iterStates) = pezGuiControl(hGateState.parent,'togglebutton',...
+        btnNames{iterStates},togglePos(iterStates,btnCt),8,backC,...
+        'HandleVisibility','off');
 end
 set(hGateState.parent,'SelectedObject',hGateState.child(1));
 
@@ -757,12 +649,8 @@ btnCt = numel(btnNames);
 posOps = {[.25 .025 .24 .95],[.49 .025 .24 .95],[.73 .025 .24 .95]};
 hTrigMode.child = zeros(btnCt,1);
 for iterStates = 1:btnCt
-    hTrigMode.child(iterStates) = uicontrol(hTrigMode.parent,'style','togglebutton',...
-        'units','normalized','string',btnNames{iterStates},'Position',...
-        posOps{iterStates},...
-        'fontsize',8,'HandleVisibility','off',...
-        'backgroundcolor',backC);
-    set(hTrigMode.child(iterStates),'fontunits','normalized')
+    hTrigMode.child(iterStates) = pezGuiControl(hTrigMode.parent,'togglebutton',...
+        btnNames{iterStates},posOps{iterStates},8,backC,'HandleVisibility','off');
 end
 
 % Fly detect status report
@@ -770,18 +658,16 @@ hDetectReadout = struct;
 detectPanel = uipanel('parent',hSubPnl(11),'position',...
     [.35 .6 .62 .4],'backgroundcolor',backC,'Title','Fly Detect Status');
 hDetectReadout.options = {'Searching','In View','Ready','Escaped'};
-hDetectReadout.textbox = uicontrol(detectPanel,'style','text',...
-    'Units','normalized','HorizontalAlignment','center','enable','inactive',...
-    'fontsize',8,'string',hDetectReadout.options{1},...
-    'position',[.25 .1 .72 .9],'backgroundcolor',bhC);
-set(hDetectReadout.textbox,'fontunits','normalized')
+hDetectReadout.textbox = pezGuiControl(detectPanel,'text',hDetectReadout.options{1},...
+    [.25 .1 .72 .9],8,bhC,'HorizontalAlignment','center','enable','inactive');
 
 % Visual stimulus popmenu
 whiteCt = [];
 initVersion = 'reset';
 set(hPezRandom.aziFly,'enable','inactive','backgroundcolor',backC);
 visStimOptions = dir(fullfile(variablesDir,'visual_stimuli'));
-visStimOptions = {visStimOptions(3:end).name,'Crosshairs','Calibration','Grid','Full on',...
+visStimOptions = visStimOptions(~ismember({visStimOptions.name},{'.','..'}));
+visStimOptions = {visStimOptions.name,'Crosshairs','Calibration','Grid','Full on',...
     'Full off','RGB Order test','Disk Size Measurement','None'};
 visStimPop = uicontrol(hSubPnl(12),'style','popupmenu','units','normalized',...
     'position',[.05 .825 .9 .125],'string',visStimOptions,'backgroundcolor',editC);
@@ -796,7 +682,7 @@ if screen2use == 2
 end
 set(hFigA,'pos',FigPos)
 
-%%
+% Assign callbacks
 set(visStimPop,'callback',@visStimCallback)
 set(hExptCtrl.autorun,'callback',@autorunCall)
 set(hExptCtrl.run,'callback',@runExptCallback)
@@ -804,7 +690,6 @@ set(hExptCtrl.extend,'callback',@extendexptCallback)
 set(hExptCtrl.pause,'callback',@pauseexptCallback)
 set(hExptCtrl.stop,'callback',@stopexptCallback)
 set(hExptCtrl.resume,'callback',@runExptCallback)
-% set(hExptEntry.managernotes,'callback',@savenotesCallback)
 set(hExptEntry.experiment,'callback',@experimentIdCallback)
 
 set(masterCamera,'Callback',@masterCameraToggle)
@@ -874,7 +759,6 @@ set(hPezButn.controlreset,'callback',@controllerResetCall)
 set(hPezSlid.IRlights,'callback',@IRlightsCallback)
 set(hPezSlid.open,'callback',@hOpen1Callback)
 set(hPezSlid.block,'callback',@hOpen1Callback)
-% set(hTrigMode.parent,'SelectionChangeFcn',@hTrigSelectCallback)
 set(hPezMode.parent,'SelectionChangeFcn',@pezMonitorFun)
 
 %%%% Fly Detect Setup %%%%
@@ -1000,8 +884,7 @@ hQuivA = quiver(0,0,u,v,'MaxHeadSize',1,'LineWidth',1.5,...
 set(hAxesA,'nextplot','replacechildren')
 
 
-%% only run the following as a function!!!
-%initialize timers
+%% Timers and run state (valid only when this file runs as a function)
 liveRate = 15;%times to be executed per second, i.e. live camera monitor
 tPlay = timer('TimerFcn',@dispLiveImage,'ExecutionMode','fixedRate',...
     'Period',round((1/liveRate)*100)/100,'StartDelay',1,'Name','tPlay');
