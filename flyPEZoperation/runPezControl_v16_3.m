@@ -934,7 +934,21 @@ disp('camStartupFun passed')
 %% Initialization functions
     function blankFun(~,~)
     end
+    function tPlayErrorFcn(~,evt)
+        % Runs when a tPlay tick throws. dispLiveImage already logged the
+        % error and its line. Restart live view only if it should be on.
+        try
+            pezTrace(['tPlay ErrorFcn: ' evt.Data.message])
+        catch
+            pezTrace('tPlay ErrorFcn: error in tick')
+        end
+        if itemStates.shouldRun.cameramonitor && strcmp(tPlay.Running,'off')
+            pezTrace('tPlay ErrorFcn: restarting tPlay')
+            start(tPlay)
+        end
+    end
     function camStartupFun
+        set(tPlay,'ErrorFcn',@tPlayErrorFcn)
         visStimCallback
         try
             controllerResetCall
@@ -1134,7 +1148,7 @@ disp('camStartupFun passed')
         sPez = serial(comRef);
         set(sPez,'baudrate',250000,'inputbuffersize',100*(128+3),...
             'BytesAvailableFcnCount',100*(128+3),'bytesavailablefcn',...
-            @receiveData,'Terminator','CR/LF','StopBits',2);
+            @receiveData,'Terminator','CR/LF','StopBits',2,'Timeout',1);
         fopen(sPez);
         java.lang.Thread.sleep(1000);
         set(hPezMode.parent,'SelectedObject',hPezMode.child(1));
@@ -4008,6 +4022,10 @@ end
 
 % Communication to MCU
     function receiveData(~,~)
+        % The callback runs once per line end. If an earlier call already
+        % read the data, nothing is left, and a read would wait for the
+        % full Timeout.
+        if sPez.BytesAvailable == 0, return, end
         tRx = tic;
         nRxBefore = sPez.BytesAvailable;
         token = fscanf(sPez,'%s',4);
