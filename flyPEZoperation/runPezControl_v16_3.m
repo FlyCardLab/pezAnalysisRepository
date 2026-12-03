@@ -3755,8 +3755,17 @@ end
         daqreset
         pause(2)
         pezTrace('initializeNIDAQ: after daqreset and pause')
-        if isfield(varsNidaq,'listener')
-            delete(varsNidaq.listener)
+        % delete the old DataAvailable listener (nidaqListener) and the old
+        % ErrorOccurred listener (listener) before new ones are created
+        for listenerField = {'nidaqListener','listener'}
+            if isfield(varsNidaq,listenerField{1})
+                try
+                    if isvalid(varsNidaq.(listenerField{1}))
+                        delete(varsNidaq.(listenerField{1}))
+                    end
+                catch
+                end
+            end
         end
         sNidaq = initializeDiodeNidaq(devID);
         varsNidaq.nidaqListener = sNidaq.addlistener('DataAvailable',@trigDetect);
