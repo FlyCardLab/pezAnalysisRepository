@@ -970,6 +970,7 @@ disp('camStartupFun passed')
                 toggleChildren(hCtrlPnl(2),1)
             catch ME
                 getReport(ME)
+                traceError('masterCameraToggle',ME)
                 messageFun('Camera open failure')
                 set(masterCamera,'string','Off','value',0,'enable','on')
             end
@@ -1131,6 +1132,11 @@ disp('camStartupFun passed')
 
 
 %% Message center and experiment management functions
+    function traceError(label,ME)
+        % Writes a caught error and its call stack to the pezTrace log.
+        traceTxt = strrep(getReport(ME,'extended','hyperlinks','off'),char(10),' | ');
+        pezTrace([label ' ERROR: ' traceTxt])
+    end
     function removeMsg(~,~)
         set(hTxtMsgA,'string',[])
     end
@@ -1236,9 +1242,7 @@ disp('camStartupFun passed')
                 calibrateCallback
             end
             %preparing visual stimulus
-            visStimOptions = dir(fullfile(variablesDir,'visual_stimuli'));
-            visStimOptions = {visStimOptions(3:end).name,'Crosshairs','Calibration','Grid','Full on',...
-                'Full off','RGB Order test','Disk Size Measurement','None'};
+            visStimOptions = getVisStimOptions;
             
             visStimRef = find(strcmp(visStimOptions,[visStimType '.mat']));
             roiSwell = 15;
@@ -1334,10 +1338,6 @@ disp('camStartupFun passed')
             set(hCamPop.partcount,'value',partIdeal)
             partcountCallback([],[])
             framesIdeal = (((stimdur+timeBefore+timeAfter)/1000))*frames_per_ms;
-%             nTrigRef = get(hCamPop.trigmode,'Value');
-%             if nTrigRef ==3
-%                 framesIdeal = framesIdeal + 2*frames_per_ms;
-%             end
             framesIdeal = ceil(framesIdeal/200)*200;
             if framesIdeal < 1000, framesIdeal = 1000; end
             if framesIdeal >= nCam.nFrames, framesIdeal = nCam.nFrames-1; end
@@ -1373,7 +1373,7 @@ disp('camStartupFun passed')
             % date folder check
             currDate = datestr(date,'yyyymmdd');
             destDatedDir = fullfile(data_dir,currDate);
-            if isdir(destDatedDir) == 0, mkdir(destDatedDir),end
+            if isfolder(destDatedDir) == 0, mkdir(destDatedDir),end
             % new expt folder
             runFolderCount = dir(fullfile(destDatedDir,'run*'));
             runList = {runFolderCount(:).name};
@@ -1396,7 +1396,7 @@ disp('camStartupFun passed')
             manStr = get(hExptEntry.manager,'string');
             exptInfo.Manager{1} = manStr{get(hExptEntry.manager,'value')};
             if hObj == hExptCtrl.run
-                if ~isdir(runPath), mkdir(runPath), end
+                if ~isfolder(runPath), mkdir(runPath), end
                 exptInfoDest = fullfile(runPath,[runFolder,'_experimentIDinfo.mat']); %path to save exptInfo
                 save(exptInfoDest,'exptInfo')
                 runStats(1).time_start = datestr(now);
@@ -1467,7 +1467,6 @@ disp('camStartupFun passed')
             if strcmp(tExpt.Running,'on')
                 set(hPezRandom.runauto,'Value',0)
                 runAutoPilotCall([],[])
-%                 stop(tExpt)
                 set(hExptCtrl.pause,'string','Resume')
                 set(hExptCtrl.stop,'enable','off')
                 set(hExptCtrl.extend,'enable','off')
@@ -1522,8 +1521,12 @@ disp('camStartupFun passed')
         if get(hPezRandom.runauto,'Value') == 1
             eventLogPath = fullfile(runPath,[runFolder,'_eventLog.txt']); %path to save event log
             fidRun = fopen(eventLogPath,'a');
-            fprintf(fidRun,'%s \t %s\r\n',datestr(now),event);
-            fclose(fidRun);
+            if fidRun > 0
+                fprintf(fidRun,'%s \t %s\r\n',datestr(now),event);
+                fclose(fidRun);
+            else
+                pezTrace(['runEventLog: cannot open event log, event not written: ' event])
+            end
         end
     end
     function autorunCall(~,~)
@@ -1576,7 +1579,6 @@ disp('camStartupFun passed')
     end
     function updateGatePlot
         if ~isempty(MCUvar_gatePos)
-%             posCell = textscan(gatePosMCU,'%u%u','delimiter',',');
             slideMin = 75;
             slideMax = 99;
             slideStep = 1/(abs(slideMax-slideMin)-1);
@@ -1829,13 +1831,9 @@ disp('camStartupFun passed')
             set(hPlotROI,'visible','off');
             dispLiveImage
             messageFun(['Outlier count: ' num2str(sum(outliers))])
-%             if numel(xdata)-sum(outliers) < 50, return, end
             fitObj2 = fit(xdata,ydata,f,'Exclude',outliers);
             stageX = cBWu(xFind(1):xFind(2));
             stageY = feval(fitObj2,stageX);
-%             pp = polyfit(cBWu(xFind(1):xFind(2)),rBWu(xFind(1):xFind(2)),1);
-%             stageY = polyval(pp,cBWu(xFind(1):xFind(2)));
-%             stageX = cBWu(xFind(1):xFind(2));
             stagePos = [stageX(:),stageY(:)];
             stageTab(3:6) = round([min(stagePos(:,1)),max(stagePos(:,1)),...
             mean(stagePos(:,2))-100,mean(stagePos(:,2))-10]);
@@ -1858,11 +1856,6 @@ disp('camStartupFun passed')
                 roiPos = [mNdxA-roiSwell, mNdxC+sideNdx-roiSwell,...
                     mNdxB+roiSwell, mNdxC+botSpread+sideNdx+roiSwell];
             end
-%             frmBotBW = frmGr(sideNdx:end,:,1);
-%             [rBotBW,cBotBW] = find(frmBotBW);
-%             roiSwell = 5;
-%             roiPos = [min(cBotBW)-roiSwell,min(rBotBW)+sideNdx-roiSwell,...
-%                 max(cBotBW)+roiSwell,max(rBotBW)+sideNdx+roiSwell];
             
             refreshROIderived
             dispLiveImage
@@ -1871,6 +1864,7 @@ disp('camStartupFun passed')
             hDispROICall
         catch ME
             getReport(ME)
+            traceError('hAutoSetROI',ME)
         end
         itemStates.isRun.cameramonitor = itemStates.shouldRun.cameramonitor;
         if strcmp(tPlay.Running,'off'),start(tPlay),end
@@ -1973,27 +1967,8 @@ disp('camStartupFun passed')
         detectTabs = 0;
         if strcmp(tExpt.Running,'off'), saveRun, end
         runEventLog('Fly detect reset')
-        
-        %         %%%%%%%%%%%%% for testing purposes only!!!!!
-        %         set(hGateState.parent,'SelectedObject',hGateState.child(2))
-        %         gateSelectCallback([],[])
-        %         triggerCallback([],[])
-        %         %%%%%%%%%%%%%
-        
     end
     function flyDetect(~,~)
-%         if rateCounter == 1
-%             tic
-%             rateCounter = 1;
-%         else
-%             rateCounter = rateCounter+1;
-%             if rateCounter >= 120
-%                 totTime = toc;
-%                 disp(['Average rate: ',num2str(rateCounter/totTime,2) ' per second']);
-%                 rateCounter = 0;
-%             end
-%         end
-
         if get(hPezRandom.flydetect,'Value') == 0, return, end
         
         %%%%%%%%%%%%% for testing purposes only!!!!!
@@ -2096,9 +2071,6 @@ disp('camStartupFun passed')
         yOps = repmat(yOps,numel(yOffs)/ptTryCt,1)+yOffs(:);
         ptOps = [xOps,yOps];
         
-%             % Initialize the following to visualize fly-finding templates 
-%             % and the winning blocks (see commented-out sections below)           
-%         iDemo = 0;
 
         headVals = posFinder(headNdxrA,headTmplA);
         tailVals = posFinder(tailNdxrA,tailTmplA);
@@ -2226,31 +2198,18 @@ disp('camStartupFun passed')
             end
         end
         
-%             % The following is to visualize the fly-finding templates 
-%             % and the winning blocks            
-%         iDemo(size(roiBlkSml,1),end) = 0;
-%         roiBlkSml(size(iDemo,1),end) = 0;
-%         roiBlkSml = [roiBlkSml,iDemo];
-%         frmData(1:size(roiBlkSml,1),1:size(roiBlkSml,2)) = uint8(roiBlkSml.*255);
         
         if ~isnan(flyTheta)
             set(hPezRandom.aziFly,'String',num2str(flyTheta/(pi/180)))
-%             if ~annotateBool
-%                 set(hQuivA,'Visible','off')
-%             else
-                u = cos(flyTheta).*tmplLeg*2+1;
-                v = -sin(flyTheta).*tmplLeg*2+1;
-                set(hQuivA,'UData',u,'VData',v,'Visible','on')
-%             end
+            u = cos(flyTheta).*tmplLeg*2+1;
+            v = -sin(flyTheta).*tmplLeg*2+1;
+            set(hQuivA,'UData',u,'VData',v,'Visible','on')
         end
         
         
-%         posThresh = 5;%still not sure what values these should have
         dirThresh = (pi/180)*10;%still not sure what values these should have
         if detectTabs(1) == 4
-%             posDelta = sqrt(sum(detectTabs(2:3).^2));
             dirDelta = detectTabs(4);
-%             if posDelta < posThresh && dirDelta < dirThresh
             if dirDelta < dirThresh
                 if get(hTrigMode.parent,'SelectedObject') == hTrigMode.child(1)
                     detectTabs = 0;
@@ -2286,25 +2245,6 @@ disp('camStartupFun passed')
                 [mvPost,miPost] = max(1-ss_residPost./ss_totalPost);
                 blkVal(iterF,:) = [mvPost,miPost];
             end
-            
-%             % The following is to visualize the fly-finding templates 
-%             % and the winning blocks            
-%             [~,maxPos] = max(blkVal(:,1));
-%             miB = blkVal(maxPos,2);
-%             if ~isnan(miB)
-%                 negDim = ptOps(maxPos,:)-tmplLeg;
-%                 posDim = ptOps(maxPos,:)+tmplLeg;
-%                 if min(negDim) < 1, return, end
-%                 if max(fliplr(posDim) > smlDims), return, end
-%                 blk = roiBlkSml(negDim(2):posDim(2),negDim(1):posDim(1));
-%                 blkNdxt = blk(ndxr);
-%                 blkDemo = reshape(blkNdxt(:,miB),spokeL,rotOpsTmpl);
-%                 tmplDemo = reshape(tmpl(:,miB),spokeL,rotOpsTmpl);
-%                 demoBlk = imresize([blkDemo;tmplDemo],3);
-%                 iDemo(size(demoBlk,1),end) = 0;
-%                 demoBlk(size(iDemo,1),end) = 0;
-%                 iDemo = [iDemo,zeros(size(demoBlk,1),10),demoBlk];
-%             end
         end
         
         function theta = rotFinder(pt,ndxr,tmpl)
@@ -2319,15 +2259,6 @@ disp('camStartupFun passed')
             [~,mi] = max(1-ss_resid./ss_total);
             tryRot = flipud(rotOpsTmplRot(:));
             theta = tryRot(mi);
-            
-%             % The following is to visualize the fly-finding templates 
-%             % and the winning blocks
-%             blkDemo = reshape(blkNdxt(:,mi),spokeL,120);
-%             tmplDemo = reshape(tmpl(:,mi),spokeL,120);
-%             demoBlk = imresize([blkDemo;tmplDemo],2);
-%             iDemo(end,size(demoBlk,2)) = 0;
-%             demoBlk(end,size(iDemo,2)) = 0;
-%             iDemo = [iDemo;zeros(size(demoBlk));demoBlk];
         end
     end
 
@@ -2843,7 +2774,6 @@ end
         end 
     end
     function durationEditCallback(~,~)
-%         set(hCamEdit.totframes,'string',[])
     end
     function triggerModeCallback(~,~)
         itemStates.isRun.cameramonitor = false;
@@ -2909,7 +2839,6 @@ end
             waitTime = get(hCamEdit.durafter,'userdata');
         end
         java.lang.Thread.sleep(round(waitTime*1000));
-%         manualActivationCall % in case the controller fails and the lights stay on
         set(hCamBtns.trig,'enable','off')
         set(hCamBtns.review,'enable','on')
         set(hCamStates.children,'enable','on')
@@ -2936,7 +2865,6 @@ end
             case 1
                 frmVecRef = (0:frmsAftr-1);
             case 3
-                %frmVecRef = -frmsB4:0;
                 frmVecRef = -(frmsAfter-1):0;
             otherwise
                 frmVecRef = -frmsB4:frmsAftr-1;
@@ -2946,7 +2874,6 @@ end
         set(hCamPlaybackSlider,'Max',frmCount,'Min',1,'Value',1,'SliderStep',[1/frmCount 0.1])
         set(hCamPlayback.children(:),'enable','on')
         set(hCamPlaybackSlider,'enable','on')
-%         set(hCamBtns.review,'enable','off')
         set(hCamBtns.download,'enable','on')
         set(hCamBtns.snap,'string','In')
         set(hCamBtns.vid,'string','Out')
@@ -2964,7 +2891,6 @@ end
         set(hCamPlayback.parent,'SelectedObject',[])
         set(hCamPlayback.children(:),'enable','inactive')
         set(hCamPlaybackSlider,'enable','inactive')
-%         set(hCamBtns.download,'enable','off')
         toggleChildren(hPanelsMain,0)
         drawnow expose
         try
@@ -2973,6 +2899,7 @@ end
         catch ME
             toggleChildren(hPanelsMain,1)
             getReport(ME)
+            traceError('downloadRecordingCallback',ME)
         end
         drawnow expose
     end
@@ -2983,11 +2910,11 @@ end
             % date folder check
             currDate = datestr(date,'yyyymmdd');
             destDatedDir = fullfile(data_dir,currDate);
-            if ~isdir(destDatedDir), mkdir(destDatedDir),end
+            if ~isfolder(destDatedDir), mkdir(destDatedDir),end
             % new generic folder
             runFolder = ['generic_',pezName,'_',currDate];
             runPath = fullfile(destDatedDir,runFolder);
-            if ~isdir(runPath), mkdir(runPath),end
+            if ~isfolder(runPath), mkdir(runPath),end
         end
         
         [nRet,memFrameInfo,nErrorCode] = PDC_GetMemFrameInfo(nCam.DeviceNo,nCam.nChildNo);
@@ -3022,11 +2949,6 @@ end
         vidName = [runFolder,'_expt',exptID,'_vid',sprintf('%04.0f',vid_count+1)];
         vidStatsDest = fullfile(runPath,[runFolder,'_videoStatistics.mat']); %path to save vidStatistics
         
-%         % makes blank background if none found, otherwise saves it
-%         if get(hPezRandom.runauto,'Value') == 0
-%             backgrFrm = uint8(zeros(double(nCam.nHeight),double(nCam.nWidth)));
-%         end
-        
         % examines first frame if autodiscard is selected
         if autoDiscard
             [nRet, nData, nErrorCode] = PDC_GetMemImageData(nCam.DeviceNo,nCam.nChildNo,frmVecRef(1),nCam.nBitDepth,nCam.nColorMode,nCam.nBayer,nCam.nWidth,nCam.nHeight);
@@ -3038,11 +2960,8 @@ end
             else
                 [flycount,counterIm] = flyCounter_3000(frmOne(nCam.nHeight-nCam.nWidth+1:nCam.nHeight,:));
             end
-%             figure
-%             imshowpair(counterIm,nData','montage')
-%             uiwait
             inspectDir = fullfile(runPath,'inspectionResults');
-            if ~isdir(inspectDir), mkdir(inspectDir), end
+            if ~isfolder(inspectDir), mkdir(inspectDir), end
             autoResultsDest = fullfile(inspectDir,[runFolder,'_autoAnalysisResults.mat']); %path to save autoAnalysisResults
             image_files = dir(fullfile(inspectDir,'*.tif'));
             im_count = numel({image_files(:).name});
@@ -3081,9 +3000,6 @@ end
                         diodeData2save = diodeDataProcessed(nCam.nFrames-frmCount+1:nCam.nFrames);
                         lightData2save = lightDataProcessed(nCam.nFrames-frmCount+1:nCam.nFrames);
                 end
-%                 figure,plot(lightData2save)
-%                 figure,plot(lightDataProcessed)
-%                 uiwait
              end
             diodeData2save = smooth(diodeData2save)';
             lightData2save = smooth(lightData2save)';
@@ -3114,7 +3030,7 @@ end
                 pkThresh = 0.5;
                 dataNorm(dataNorm > pkThresh) = pkThresh;
                 minPkDist = floor(stimDwellTime*1.5);
-                [peakVals,peakPos] = findpeaks(dataNorm,'MINPEAKHEIGHT',minPkHt,'MINPEAKDISTANCE',minPkDist);
+                [peakVals,peakPos] = findpeaks(dataNorm,'MinPeakHeight',minPkHt,'MinPeakDistance',minPkDist);
                 visStimInfo.peakPos = peakPos;
                 visStimInfo.peakVals = peakVals;
                 visStimInfo.normalized_data = dataNorm;
@@ -3136,7 +3052,6 @@ end
                     end
                 else
                     diodeDecision = 'good photodiode';
-%                     peakPos(1)%this is for getting data on vis stim delay
                 end
             end
         end
@@ -3154,14 +3069,14 @@ end
         
         % saving the background frame
         backgrFolder = fullfile(runPath,'backgroundFrames');
-        if ~isdir(backgrFolder), mkdir(backgrFolder), end
+        if ~isfolder(backgrFolder), mkdir(backgrFolder), end
         backfrName = [runFolder,'_backgroundFrame',sprintf('%04.0f',vid_count+1),'.tif'];
         backgrDest = fullfile(backgrFolder,backfrName); %path to save background
         imwrite(backgrFrm,backgrDest,'tif')
         
         % saving the trigger frame
         triggerFolder = fullfile(runPath,'triggerFrames');
-        if ~isdir(triggerFolder), mkdir(triggerFolder), end
+        if ~isfolder(triggerFolder), mkdir(triggerFolder), end
         trigrName = [runFolder,'_triggerFrame',sprintf('%04.0f',vid_count+1),'.tif'];
         trigrDest = fullfile(triggerFolder,trigrName); %path to save background
         imwrite(frmData,trigrDest,'tif')
@@ -3174,7 +3089,7 @@ end
             titleStr = ['Downloading: ' vidName];
             hWait = waitbar(0,'Video Downloading','Name',titleStr,...
                 'CreateCancelBtn',...
-                'setappdata(gcbf,''canceling'',1)');
+                @(~,~) setappdata(gcbf,'canceling',1));
             setappdata(hWait,'canceling',0)
             
             vidDest = fullfile(runPath,[vidName,videoExtStr]); %path to save next video
@@ -3226,11 +3141,6 @@ end
             delete(hWait)
             messageFun(['Video downloaded in ' num2str(round(toc)) ' seconds'])
             close(vidObj)
-%             fullspeedFrmRefs = find(deltaPix > fullspeedThresh);
-%             numel(fullspeedFrmRefs)
-%             figure,scatter(frmVecRefTenth,deltaPix)
-%             uiwait
-%             return
         end
         
         if dwnloadOps == 2 || dwnloadOps == 3
@@ -3247,7 +3157,7 @@ end
                 [~,frmVecRefSuppl] = ismember(frmVecRefDown,frmVecRefSuppl);
                 
                 supplementFolder = fullfile(runPath,'highSpeedSupplement');
-                if ~isdir(supplementFolder), mkdir(supplementFolder), end
+                if ~isfolder(supplementFolder), mkdir(supplementFolder), end
                 vidDest = fullfile(supplementFolder,[vidName,'_supplement' videoExtStr]); %path to save suppl video
             else
                 vidDest = fullfile(runPath,[vidName,videoExtStr]); %path to save next video
@@ -3255,7 +3165,7 @@ end
             titleStr = ['Downloading: ' vidName];
             hWait = waitbar(0,'1','Name',titleStr,...
                 'CreateCancelBtn',...
-                'setappdata(gcbf,''canceling'',1)');
+                @(~,~) setappdata(gcbf,'canceling',1));
             setappdata(hWait,'canceling',0)
             
             vidObj = VideoWriter(vidDest,compressString);
@@ -3413,9 +3323,6 @@ end
         frmOps = circshift(frmOps,-frmOff+1);
     end
     function playbackDisp
-%         [nRet, nFrame, nErrorCode] = PDC_GetMemFrameInfo(nCam.DeviceNo,nCam.nChildNo)
-%         frmVecRef
-%         return
         nFrameNo = frmVecRef(round(get(hCamPlaybackSlider,'Value')));
         [nRet,nData,nErrorCode] = PDC_GetMemImageData(nCam.DeviceNo,nCam.nChildNo,nFrameNo,nCam.nBitDepth,nCam.nColorMode,nCam.nBayer,nCam.nWidth,nCam.nHeight);
         if nRet == PDC.FAILED
@@ -3439,7 +3346,6 @@ end
             playbackDisp
             return
         end
-%         imageCap = frmData;
         imageCap = screencapture;
         currDate = datestr(date,'yyyymmdd');
         currTime = datestr(rem(now,1),'HHMMSS');
@@ -3487,17 +3393,12 @@ end
             itemStates.isRun.liverecord = true;
             set(hCamBtns.vid,'string','STOP')
             if strcmp(tPlay.Running,'off'),start(tPlay),end
-%             downloadRecordingFun
         end
         
     end
     function imgData = screencapture
         % Take screen capture
         robot = java.awt.Robot();
-%         pos = get(0,'ScreenSize'); % [left top width height]
-%         pos = FigPos;
-%         pos = [1210 82 470 1040];%live feed only
-%         pos = [750 525 450 125];%waitbar
         pos = [250 450 500 100];%linear array
         rect = java.awt.Rectangle(pos(1),pos(2),pos(3),pos(4));
         cap = robot.createScreenCapture(rect);
@@ -3598,10 +3499,16 @@ end
         else
             set(hPezButn.display,'enable','on')
         end
-        visStimOptions = dir(fullfile(variablesDir,'visual_stimuli'));
-        visStimOptions = {visStimOptions(3:end).name,'Crosshairs','Calibration','Grid','Full on',...
-            'Full off','RGB Order test','Disk Size Measurement','None'};
+        visStimOptions = getVisStimOptions;
         set(visStimPop,'String',visStimOptions)
+    end
+    function stimOpts = getVisStimOptions
+        % Stimulus files in the visual_stimuli folder, then the built-in options.
+        stimFiles = dir(fullfile(variablesDir,'visual_stimuli'));
+        stimNames = {stimFiles.name};
+        stimNames = stimNames(~ismember(stimNames,{'.','..'}));
+        stimOpts = [stimNames,{'Crosshairs','Calibration','Grid','Full on',...
+            'Full off','RGB Order test','Disk Size Measurement','None'}];
     end
     function initializeVisStim(~,~)
         try
@@ -3614,6 +3521,7 @@ end
             set(hPezButn.display,'enable','on','userdata','ready');
         catch ME
             getReport(ME)
+            traceError('initializeVisStim',ME)
             toggleChildren(hPanelsMain,1)
             itemStates.isRun.cameramonitor = itemStates.shouldRun.cameramonitor;
             set(hPezButn.display,'enable','off','userdata',[]);
@@ -3757,19 +3665,14 @@ end
                     java.lang.Thread.sleep(photoStimDelay-viswait);
                     executeActivationCall
                     errorCodeTest(nRet,nErrorCode)
+                otherwise
+                    % casetests is empty (for example a NaN delay), so no
+                    % case matched. Run no timed sequence and do not error.
             end
         elseif testVisStimCouple
             
     stim_data_string = visStimOptions{get(visStimPop,'Value')};
-%             nTrigRef = get(hCamPop.trigmode,'Value');
             viswait = visStimDelay-padDelay;
-            %             viswait = 0%use for determining computer-specific vis stim delay
-            %             if nTrigRef == 3
-            %                 judp('send',portNum,hostIP,int8([4 stim_data_matrix]))
-            %                 judp('receive',portNum,50,10000);
-            %                 [nRet,nErrorCode] = PDC_TriggerIn(nCam.DeviceNo);
-            %                 errorCodeTest(nRet,nErrorCode)
-            %             else
             if strfind(stim_data_string,'offaxis')
                 judp('send',portNum,hostIP,int8([2 stim_data_matrix]))
                 try
@@ -3918,10 +3821,6 @@ end
                     cropDataBegin = find(varsNidaq.recData < 1,1,'first')+1;
                     cropDataEnd = cropDataBegin+varsNidaq.overSampleFactor*nCam.nFrames-1;
                     varsNidaq.nidaqDataC = varsNidaq.nidaqDataC(cropDataBegin:cropDataEnd,:);
-%                     nCam.nFrames
-%                     numel(varsNidaq.nidaqDataC)/2
-%                     visStimInfo.rawData = [varsNidaq.nidaqDataA,varsNidaq.nidaqDataB,varsNidaq.recData,event.Data];
-%                     activationInfo.rawData = [varsNidaq.nidaqDataA,varsNidaq.nidaqDataB,varsNidaq.recData,event.Data];
                     varsNidaq.recState = 1;
             end
         else
@@ -3941,7 +3840,6 @@ end
                     cropDataBegin = endRef;
                     varsNidaq.nidaqDataC = varsNidaq.nidaqDataC(cropDataBegin:cropDataEnd,:);
                     varsNidaq.rawData = [varsNidaq.nidaqDataA,varsNidaq.nidaqDataB,varsNidaq.recData,event.Data];
-                    %                     diodeTimeStamps = event.TimeStamps;
                     varsNidaq.recState = 1;
                 else
                     varsNidaq.nidaqDataA = varsNidaq.nidaqDataB;
