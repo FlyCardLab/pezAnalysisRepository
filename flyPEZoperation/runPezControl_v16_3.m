@@ -2766,7 +2766,7 @@ end
             frmsB4 = get(hCamEdit.beforetrig,'UserData');
             frmsAftr = get(hCamEdit.aftertrig,'UserData');
             set(hCamEdit.beforetrig,'string',num2str(frmsB4))
-            set(hCamEdit.beforetrig,'string',num2str(frmsAftr))
+            set(hCamEdit.aftertrig,'string',num2str(frmsAftr))
         else
             durB4 = double(frmsB4)/double(nCam.nRate);
             durAftr = double(frmsAftr)/double(nCam.nRate);
